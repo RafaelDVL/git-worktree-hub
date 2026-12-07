@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <script>
+    try {
+      document.querySelector('meta[name="color-scheme"]').content = localStorage.getItem('gwh-color-scheme') ?? 'light dark';
+    } catch {}
+  </script>
+  <title>Git Worktree Hub</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="6" cy="6" r="3"></circle>
+            <circle cx="18" cy="6" r="3"></circle>
+            <circle cx="6" cy="18" r="3"></circle>
+            <path d="M6 9v6"></path>
+            <path d="M18 9a9 9 0 0 1-9 9"></path>
+          </svg>
+        </span>
+        <div>
+          <h1 class="brand-title">Git Worktree Hub</h1>
+          <p class="brand-sub" id="repoMeta">Carregando repositório…</p>
+        </div>
+      </div>
+
+      <div class="topbar-controls">
+        <div class="repo-picker">
+          <label for="repoSelect" class="sr-only">Repositório ativo</label>
+          <select id="repoSelect" class="select-input" title="Trocar repositório Git"></select>
+          <button type="button" id="btnManageRepos" class="btn btn-secondary" title="Adicionar ou remover repositórios">
+            + Repos
+          </button>
+        </div>
+
+        <button type="button" id="btnFetch" class="btn btn-secondary" title="Executar git fetch --all --prune e worktree prune">
+          <span class="btn-icon" aria-hidden="true">↻</span>
+          Fetch &amp; Prune
+        </button>
+
+        <button type="button" id="btnRefresh" class="btn btn-primary" title="Reinspecionar worktrees e branches agora">
+          Atualizar
+        </button>
+
+        <button type="button" id="btnTheme" class="btn btn-icon-only" title="Alternar tema claro/escuro" aria-label="Alternar tema claro ou escuro">
+          <span class="theme-icon-dark" aria-hidden="true">☾</span>
+          <span class="theme-icon-light" aria-hidden="true">☀</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="kpi-grid" aria-label="Resumo e filtros rápidos">
+      <button type="button" class="kpi-card is-active" data-filter="all">
+        <span class="kpi-label">Tudo</span>
+        <strong class="kpi-value" id="kpiAll">0</strong>
+        <span class="kpi-hint">worktrees e branches</span>
+      </button>
+
+      <button type="button" class="kpi-card kpi-warn" data-filter="dirty">
+        <span class="kpi-label">Com pendências</span>
+        <strong class="kpi-value" id="kpiDirty">0</strong>
+        <span class="kpi-hint">alterações sem commit</span>
+      </button>
+
+      <button type="button" class="kpi-card kpi-safe" data-filter="safe">
+        <span class="kpi-label">Prontas p/ faxina</span>
+        <strong class="kpi-value" id="kpiSafe">0</strong>
+        <span class="kpi-hint">limpas e já integradas</span>
+      </button>
+
+      <button type="button" class="kpi-card kpi-info" data-filter="worktrees">
+        <span class="kpi-label">Worktrees</span>
+        <strong class="kpi-value" id="kpiWorktrees">0</strong>
+        <span class="kpi-hint">pastas abertas no disco</span>
+      </button>
+
+      <button type="button" class="kpi-card" data-filter="branch-only">
+        <span class="kpi-label">Só branch</span>
+        <strong class="kpi-value" id="kpiBranchOnly">0</strong>
+        <span class="kpi-hint">sem worktree associada</span>
+      </button>
+
+      <button type="button" class="kpi-card" data-filter="stale">
+        <span class="kpi-label">Antigas (&gt; 7 dias)</span>
+        <strong class="kpi-value" id="kpiStale">0</strong>
+        <span class="kpi-hint">sem ajuste recente</span>
+      </button>
+    </section>
+
+    <section class="toolbar" aria-label="Controles de visualização e busca">
+      <div class="search-wrap">
+        <input
+          type="search"
+          id="searchInput"
+          class="text-input"
+          placeholder="Buscar por branch, pasta, #card ou mensagem do commit…"
+          autocomplete="off"
+        >
+      </div>
+
+      <div class="toolbar-right">
+        <div class="segmented" role="group" aria-label="Modo de visualização">
+          <button type="button" class="seg-btn is-active" data-view="list">Lista</button>
+          <button type="button" class="seg-btn" data-view="grouped">Agrupado</button>
+        </div>
+
+        <label class="sr-only" for="sortSelect">Ordenar por</label>
+        <select id="sortSelect" class="select-input">
+          <option value="recent">Último ajuste (mais recente)</option>
+          <option value="oldest">Último ajuste (mais antigo)</option>
+          <option value="dirty">Pendências primeiro</option>
+          <option value="safe">Prontas p/ faxina primeiro</option>
+          <option value="name">Nome da branch (A–Z)</option>
+        </select>
+
+        <label class="toggle-check">
+          <input type="checkbox" id="toggleShowBase">
+          <span>Mostrar base</span>
+        </label>
+      </div>
+    </section>
+
+    <section id="batchBar" class="batch-bar" hidden aria-live="polite">
+      <div class="batch-info">
+        <strong id="batchCount">0 selecionados</strong>
+        <span id="batchHint" class="muted"></span>
+      </div>
+      <div class="batch-actions">
+        <button type="button" id="btnSelectSafe" class="btn btn-secondary btn-sm">Selecionar prontas p/ faxina</button>
+        <button type="button" id="btnClearSelection" class="btn btn-ghost btn-sm">Limpar seleção</button>
+        <button type="button" id="btnBatchDelete" class="btn btn-danger btn-sm">Apagar selecionados…</button>
+      </div>
+    </section>
+
+    <section id="contentArea" class="content-area" aria-live="polite">
+      <div class="loading-state">Analisando worktrees e branches…</div>
+    </section>
+  </main>
+
+  <!-- Modal 1: Confirmar exclusão local (item único ou lote) -->
+  <dialog id="deleteLocalDialog" class="modal" aria-labelledby="deleteLocalTitle" closedby="closerequest">
+    <form method="dialog" class="modal-box" id="deleteLocalForm">
+      <header class="modal-header">
+        <h1 id="deleteLocalTitle" class="modal-title">Apagar localmente</h1>
+      </header>
+      <div class="modal-body" id="deleteLocalBody"></div>
+      <footer class="modal-footer">
+        <button type="submit" value="cancel" class="btn btn-secondary" autofocus>Cancelar</button>
+        <button type="submit" value="confirm" class="btn btn-danger" id="btnConfirmLocalDelete">Apagar local</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <!-- Modal 2: Follow-up após apagar local — deseja apagar na origin? -->
+  <dialog id="deleteOriginDialog" class="modal" aria-labelledby="deleteOriginTitle" closedby="closerequest">
+    <form method="dialog" class="modal-box" id="deleteOriginForm">
+      <header class="modal-header">
+        <h1 id="deleteOriginTitle" class="modal-title">Apagar também na origin?</h1>
+      </header>
+      <div class="modal-body" id="deleteOriginBody"></div>
+      <footer class="modal-footer">
+        <button type="submit" value="keep" class="btn btn-secondary" autofocus>Manter na origin</button>
+        <button type="submit" value="delete" class="btn btn-danger" id="btnConfirmOriginDelete">Sim, apagar na origin</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <!-- Modal 3: Gerenciar repositórios -->
+  <dialog id="repoDialog" class="modal modal-wide" aria-labelledby="repoDialogTitle" closedby="any">
+    <div class="modal-box">
+      <header class="modal-header">
+        <h1 id="repoDialogTitle" class="modal-title">Repositórios locais</h1>
+        <button type="button" class="btn btn-ghost btn-sm" id="btnCloseRepoDialog" aria-label="Fechar">✕</button>
+      </header>
+      <div class="modal-body">
+        <form id="addRepoForm" class="add-repo-row">
+          <label for="newRepoPath" class="sr-only">Caminho da pasta do repositório Git</label>
+          <input
+            type="text"
+            id="newRepoPath"
+            class="text-input"
+            placeholder="Ex.: C:\dev\meu-repo ou /home/usuario/meu-repo"
+            required
+          >
+          <button type="submit" class="btn btn-primary">Adicionar</button>
+        </form>
+
+        <div class="repo-section">
+          <h2 class="section-mini-title">Salvos no painel</h2>
+          <div id="savedReposList" class="repo-list"></div>
+        </div>
+
+        <div class="repo-section">
+          <h2 class="section-mini-title">Descobertos na sua máquina</h2>
+          <div id="discoveredReposList" class="repo-list"></div>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <div role="region" aria-label="Notificações" id="toastRegion" class="toast-region"></div>
+  <div id="srAnnouncements" class="sr-only" aria-live="polite"></div>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

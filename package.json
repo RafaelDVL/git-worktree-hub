@@ -1,0 +1,26 @@
+{
+  "name": "git-worktree-hub",
+  "version": "1.0.0",
+  "description": "Painel visual local (zero dependências) para gerenciar worktrees e branches Git com clareza de pendências, datas reais e exclusão segura.",
+  "license": "MIT",
+  "type": "module",
+  "keywords": [
+    "git",
+    "worktree",
+    "branches",
+    "developer-tools",
+    "local-dashboard",
+    "cleanup"
+  ],
+  "bin": {
+    "git-worktree-hub": "./bin/cli.mjs"
+  },
+  "scripts": {
+    "start": "node ./bin/cli.mjs",
+    "serve": "node ./bin/cli.mjs --no-open",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
